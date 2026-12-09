@@ -1,0 +1,31 @@
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      SHOP_HOST: ${SHOP_HOST:?}
+      ADS_HOST: ${ADS_HOST:?}
+      NEWS_HOST: ${NEWS_HOST:?}
+      VIDEO_HOST: ${VIDEO_HOST:?}
+    ports: ['80:80', '443:443', '443:443/udp']
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    networks: [shop, ads, news, video]
+networks:
+  shop:
+    external: true
+    name: adlab-shop-app
+  ads:
+    external: true
+    name: adlab-ad-platform-app
+  news:
+    external: true
+    name: adlab-news-app
+  video:
+    external: true
+    name: adlab-short-video-app
+volumes:
+  caddy-data:
+  caddy-config:

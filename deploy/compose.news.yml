@@ -1,0 +1,63 @@
+services:
+  frontend:
+    image: ${NEWS_FRONTEND_IMAGE:-adlab/news-frontend:1.1.0}
+    build:
+      context: ../news/web
+      dockerfile: ../../deploy/frontend.Dockerfile
+    restart: unless-stopped
+    networks:
+      app:
+        aliases: [news-frontend]
+  backend:
+    image: ${NEWS_BACKEND_IMAGE:-adlab/news-backend:1.1.0}
+    build:
+      context: ../news
+      dockerfile: Dockerfile.backend
+    restart: unless-stopped
+    environment:
+      APP_PORT: "8103"
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/news_db
+      SPRING_DATASOURCE_USERNAME: site_app
+      SPRING_DATASOURCE_PASSWORD: ${NEWS_DB_APP:?}
+      SPRING_FLYWAY_URL: jdbc:postgresql://db:5432/news_db
+      SPRING_FLYWAY_USER: site_migrate
+      SPRING_FLYWAY_PASSWORD: ${NEWS_DB_MIGRATE:?}
+      NEWS_ADMIN_USERNAME: "news-editor"
+      NEWS_ADMIN_PASSWORD: "${NEWS_ADMIN_PASSWORD:?}"
+      NEWS_SECURE_COOKIES: "true"
+      SESSION_COOKIE_SECURE: "true"
+      PARTNER_BASE_URL: "http://ad-partner:8102"
+      PARTNER_TOKEN: "${ADS_NEWS_TOKEN:?}"
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      app:
+        aliases: [news-backend]
+      data:
+  db:
+    image: postgres:17-bookworm
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${NEWS_DB_ADMIN:?}
+      POSTGRES_DB: news_db
+      APP_DB_PASSWORD: ${NEWS_DB_APP:?}
+      MIGRATION_DB_PASSWORD: ${NEWS_DB_MIGRATE:?}
+    volumes:
+      - database:/var/lib/postgresql/data
+      - ./postgres-init.sh:/docker-entrypoint-initdb.d/10-site-roles.sh:ro
+    healthcheck:
+      test: [CMD-SHELL, "pg_isready -h 127.0.0.1 -U postgres -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    networks: [data]
+networks:
+  app:
+    external: true
+    name: adlab-news-app
+  data:
+    internal: true
+volumes:
+  database:

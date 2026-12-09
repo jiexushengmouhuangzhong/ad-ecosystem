@@ -1,0 +1,27 @@
+server:
+  port: ${APP_PORT:8203}
+  forward-headers-strategy: framework
+  servlet:
+    session:
+      cookie:
+        name: NEWS_SESSION
+        http-only: true
+        same-site: lax
+        secure: ${NEWS_SECURE_COOKIES:${SESSION_COOKIE_SECURE:false}}
+spring:
+  web:
+    resources:
+      add-mappings: false
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://127.0.0.1:5432/news_db}
+    username: ${SPRING_DATASOURCE_USERNAME:news_app}
+    password: ${SPRING_DATASOURCE_PASSWORD:}
+  flyway:
+    enabled: ${SPRING_FLYWAY_ENABLED:true}
+news:
+  admin:
+    username: ${NEWS_ADMIN_USERNAME:}
+    password: ${NEWS_ADMIN_PASSWORD:}
+  partner:
+    base-url: ${PARTNER_BASE_URL:http://127.0.0.1:8202}
+    token: ${PARTNER_TOKEN:}

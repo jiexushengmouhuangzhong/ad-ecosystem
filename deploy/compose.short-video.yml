@@ -1,0 +1,63 @@
+services:
+  frontend:
+    image: ${VIDEO_FRONTEND_IMAGE:-adlab/short-video-frontend:1.1.0}
+    build:
+      context: ../short-video/web
+      dockerfile: ../../deploy/frontend.Dockerfile
+    restart: unless-stopped
+    networks:
+      app:
+        aliases: [short-video-frontend]
+  backend:
+    image: ${VIDEO_BACKEND_IMAGE:-adlab/short-video-backend:1.1.0}
+    build:
+      context: ../short-video
+      dockerfile: Dockerfile.backend
+    restart: unless-stopped
+    environment:
+      APP_PORT: "8104"
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/video_db
+      SPRING_DATASOURCE_USERNAME: site_app
+      SPRING_DATASOURCE_PASSWORD: ${VIDEO_DB_APP:?}
+      SPRING_FLYWAY_URL: jdbc:postgresql://db:5432/video_db
+      SPRING_FLYWAY_USER: site_migrate
+      SPRING_FLYWAY_PASSWORD: ${VIDEO_DB_MIGRATE:?}
+      VIDEO_PUBLISHER_USERNAME: "video-editor"
+      VIDEO_PUBLISHER_PASSWORD: "${VIDEO_PUBLISHER_PASSWORD:?}"
+      VIDEO_SECURE_COOKIES: "true"
+      SESSION_COOKIE_SECURE: "true"
+      PARTNER_BASE_URL: "http://ad-partner:8102"
+      PARTNER_TOKEN: "${ADS_VIDEO_TOKEN:?}"
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      app:
+        aliases: [short-video-backend]
+      data:
+  db:
+    image: postgres:17-bookworm
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${VIDEO_DB_ADMIN:?}
+      POSTGRES_DB: video_db
+      APP_DB_PASSWORD: ${VIDEO_DB_APP:?}
+      MIGRATION_DB_PASSWORD: ${VIDEO_DB_MIGRATE:?}
+    volumes:
+      - database:/var/lib/postgresql/data
+      - ./postgres-init.sh:/docker-entrypoint-initdb.d/10-site-roles.sh:ro
+    healthcheck:
+      test: [CMD-SHELL, "pg_isready -h 127.0.0.1 -U postgres -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    networks: [data]
+networks:
+  app:
+    external: true
+    name: adlab-short-video-app
+  data:
+    internal: true
+volumes:
+  database:

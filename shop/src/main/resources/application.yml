@@ -1,0 +1,28 @@
+server:
+  port: ${APP_PORT:8201}
+  forward-headers-strategy: framework
+  servlet:
+    session:
+      timeout: 30m
+      cookie:
+        name: shop_session
+        http-only: true
+        same-site: lax
+        secure: ${SHOP_SECURE_COOKIES:false}
+spring:
+  web:
+    resources:
+      add-mappings: false
+  application.name: independent-shop
+  mvc:
+    problemdetails.enabled: true
+  datasource:
+    hikari:
+      maximum-pool-size: 5
+      minimum-idle: 1
+  flyway:
+    enabled: true
+
+shop:
+  partner-base-url: ${PARTNER_BASE_URL:http://127.0.0.1:8202}
+  partner-token: ${PARTNER_TOKEN:}

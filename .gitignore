@@ -1,0 +1,7 @@
+.runtime/
+**/target/
+**/node_modules/
+**/dist/
+deploy/config/.env
+deploy/config/secrets/
+~$*.docx

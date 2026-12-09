@@ -1,0 +1,28 @@
+server:
+  port: ${APP_PORT:8204}
+  servlet:
+    session:
+      cookie:
+        name: VIDEOSESSION
+        secure: ${VIDEO_SECURE_COOKIES:${SESSION_COOKIE_SECURE:false}}
+        http-only: true
+        same-site: lax
+spring:
+  web:
+    resources:
+      add-mappings: false
+  application:
+    name: short-video
+  sql:
+    init:
+      mode: never
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    user: ${FLYWAY_USER:${SPRING_DATASOURCE_USERNAME:}}
+    password: ${FLYWAY_PASSWORD:${SPRING_DATASOURCE_PASSWORD:}}
+video:
+  partner-base-url: ${PARTNER_BASE_URL:http://127.0.0.1:8202}
+  partner-token: ${PARTNER_TOKEN:}
+  publisher-username: ${VIDEO_PUBLISHER_USERNAME:}
+  publisher-password: ${VIDEO_PUBLISHER_PASSWORD:}

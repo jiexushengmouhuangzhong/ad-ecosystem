@@ -1,0 +1,29 @@
+(site_routes) {
+    @public_api path /api /api/* /health /healthz /actuator/health
+    handle @public_api {
+        reverse_proxy {args[0]}
+    }
+    @partner path /partner /partner/*
+    handle @partner {
+        respond 404
+    }
+    handle {
+        reverse_proxy {args[1]}
+    }
+}
+
+{$SHOP_HOST} {
+    import site_routes shop-backend:8101 shop-frontend:8080
+}
+
+{$ADS_HOST} {
+    import site_routes ad-platform-backend:8102 ad-platform-frontend:8080
+}
+
+{$NEWS_HOST} {
+    import site_routes news-backend:8103 news-frontend:8080
+}
+
+{$VIDEO_HOST} {
+    import site_routes short-video-backend:8104 short-video-frontend:8080
+}

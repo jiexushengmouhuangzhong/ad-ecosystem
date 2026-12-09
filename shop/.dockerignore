@@ -1,0 +1,7 @@
+target/
+web/node_modules/
+web/dist/
+src/main/resources/static/assets/
+src/main/resources/static/index.html
+.git/
+*.log

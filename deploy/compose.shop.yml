@@ -1,0 +1,62 @@
+services:
+  frontend:
+    image: ${SHOP_FRONTEND_IMAGE:-adlab/shop-frontend:1.1.0}
+    build:
+      context: ../shop/web
+      dockerfile: ../../deploy/frontend.Dockerfile
+    restart: unless-stopped
+    networks:
+      app:
+        aliases: [shop-frontend]
+  backend:
+    image: ${SHOP_BACKEND_IMAGE:-adlab/shop-backend:1.1.0}
+    build:
+      context: ../shop
+      dockerfile: Dockerfile.backend
+    restart: unless-stopped
+    environment:
+      APP_PORT: "8101"
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/shop_db
+      SPRING_DATASOURCE_USERNAME: site_app
+      SPRING_DATASOURCE_PASSWORD: ${SHOP_DB_APP:?}
+      SPRING_FLYWAY_URL: jdbc:postgresql://db:5432/shop_db
+      SPRING_FLYWAY_USER: site_migrate
+      SPRING_FLYWAY_PASSWORD: ${SHOP_DB_MIGRATE:?}
+      SHOP_MERCHANT_USERNAME: "merchant"
+      SHOP_MERCHANT_PASSWORD: "${SHOP_MERCHANT_PASSWORD:?}"
+      SHOP_SECURE_COOKIES: "true"
+      PARTNER_BASE_URL: "http://ad-partner:8102"
+      PARTNER_TOKEN: "${ADS_SHOP_TOKEN:?}"
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      app:
+        aliases: [shop-backend]
+      data:
+  db:
+    image: postgres:17-bookworm
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${SHOP_DB_ADMIN:?}
+      POSTGRES_DB: shop_db
+      APP_DB_PASSWORD: ${SHOP_DB_APP:?}
+      MIGRATION_DB_PASSWORD: ${SHOP_DB_MIGRATE:?}
+    volumes:
+      - database:/var/lib/postgresql/data
+      - ./postgres-init.sh:/docker-entrypoint-initdb.d/10-site-roles.sh:ro
+    healthcheck:
+      test: [CMD-SHELL, "pg_isready -h 127.0.0.1 -U postgres -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    networks: [data]
+networks:
+  app:
+    external: true
+    name: adlab-shop-app
+  data:
+    internal: true
+volumes:
+  database:

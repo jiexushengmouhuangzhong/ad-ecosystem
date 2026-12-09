@@ -1,0 +1,80 @@
+services:
+  frontend:
+    image: ${ADS_FRONTEND_IMAGE:-adlab/ad-platform-frontend:1.1.0}
+    build:
+      context: ../ad-platform/frontend
+      dockerfile: ../../deploy/frontend.Dockerfile
+    restart: unless-stopped
+    networks:
+      app:
+        aliases: [ad-platform-frontend]
+  backend:
+    image: ${ADS_BACKEND_IMAGE:-adlab/ad-platform-backend:1.1.0}
+    build:
+      context: ../ad-platform
+      dockerfile: Dockerfile.backend
+    restart: unless-stopped
+    environment:
+      APP_PORT: "8102"
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/ad_platform_db
+      SPRING_DATASOURCE_USERNAME: site_app
+      SPRING_DATASOURCE_PASSWORD: ${ADS_DB_APP:?}
+      SPRING_FLYWAY_URL: jdbc:postgresql://db:5432/ad_platform_db
+      SPRING_FLYWAY_USER: site_migrate
+      SPRING_FLYWAY_PASSWORD: ${ADS_DB_MIGRATE:?}
+      ADS_SECURE_COOKIES: "true"
+      ADS_SHOP_TOKEN: "${ADS_SHOP_TOKEN:?}"
+      ADS_NEWS_TOKEN: "${ADS_NEWS_TOKEN:?}"
+      ADS_VIDEO_TOKEN: "${ADS_VIDEO_TOKEN:?}"
+      ADS_ADMIN_PASSWORD: "${ADS_ADMIN_PASSWORD:?}"
+      ADS_ADVERTISER_PASSWORD: "${ADS_ADVERTISER_PASSWORD:?}"
+      ADS_NEWS_PASSWORD: "${ADS_NEWS_PASSWORD:?}"
+      ADS_VIDEO_PASSWORD: "${ADS_VIDEO_PASSWORD:?}"
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      app:
+        aliases: [ad-platform-backend]
+      shop:
+        aliases: [ad-partner]
+      news:
+        aliases: [ad-partner]
+      short-video:
+        aliases: [ad-partner]
+      data:
+  db:
+    image: postgres:17-bookworm
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${ADS_DB_ADMIN:?}
+      POSTGRES_DB: ad_platform_db
+      APP_DB_PASSWORD: ${ADS_DB_APP:?}
+      MIGRATION_DB_PASSWORD: ${ADS_DB_MIGRATE:?}
+    volumes:
+      - database:/var/lib/postgresql/data
+      - ./postgres-init.sh:/docker-entrypoint-initdb.d/10-site-roles.sh:ro
+    healthcheck:
+      test: [CMD-SHELL, "pg_isready -h 127.0.0.1 -U postgres -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    networks: [data]
+networks:
+  app:
+    external: true
+    name: adlab-ad-platform-app
+  shop:
+    external: true
+    name: adlab-shop-app
+  news:
+    external: true
+    name: adlab-news-app
+  short-video:
+    external: true
+    name: adlab-short-video-app
+  data:
+    internal: true
+volumes:
+  database:

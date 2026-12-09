@@ -1,0 +1,193 @@
+openapi: 3.0.3
+info:
+  title: 四站广告合作接口
+  version: 1.0.0
+servers:
+  - url: http://ad-partner:8102/partner/v1
+security:
+  - partnerToken: []
+paths:
+  /browse-events:
+    post:
+      summary: 上报电商站内的商品浏览
+      requestBody: { $ref: '#/components/requestBodies/browse' }
+      responses:
+        '200': { $ref: '#/components/responses/status' }
+        '400': { description: 字段、时间或主题无效 }
+  /campaigns:
+    post:
+      summary: 按会员和提交编号幂等送审
+      requestBody: { $ref: '#/components/requestBodies/submission' }
+      responses:
+        '200': { $ref: '#/components/responses/review' }
+        '400': { description: 字段、主题、地址、预算或日期无效 }
+  /campaigns/{id}:
+    get:
+      summary: 查询本站提交的广告
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { $ref: '#/components/responses/review' }
+        '404': { description: 当前会员无该广告 }
+  /ad-requests:
+    post:
+      summary: 按媒体内容主题取广告
+      requestBody: { $ref: '#/components/requestBodies/adRequest' }
+      responses:
+        '200':
+          description: 可投广告及回执
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ad' }
+        '204': { description: 没有可投广告 }
+        '404': { description: 当前媒体无该广告位 }
+  /ad-events:
+    post:
+      summary: 按回执和事件类型记录有效曝光或点击
+      requestBody: { $ref: '#/components/requestBodies/adEvent' }
+      responses:
+        '200': { $ref: '#/components/responses/status' }
+        '400': { description: 事件无效或超过回执时限 }
+        '404': { description: 回执不存在或不属于该媒体 }
+  /visitor-links:
+    post:
+      summary: 电商签发可选的一次性授权码
+      requestBody: { $ref: '#/components/requestBodies/linkIssue' }
+      responses:
+        '200':
+          description: 仅目标媒体可在五分钟内兑换
+          content:
+            application/json:
+              schema: { type: object, properties: { code: { type: string } } }
+        '400': { description: 参数或目标媒体无效 }
+  /visitor-links/redeem:
+    post:
+      summary: 媒体兑换可选的访客标识
+      requestBody: { $ref: '#/components/requestBodies/linkRedeem' }
+      responses:
+        '200':
+          description: 媒体专用标识
+          content:
+            application/json:
+              schema: { type: object, properties: { visitorAlias: { type: string } } }
+        '400': { description: 授权码已使用、已撤销、已过期或媒体不符 }
+  /visitor-links/revoke:
+    post:
+      summary: 电商或媒体撤销授权
+      parameters:
+        - { name: kind, in: query, required: true, schema: { type: string, enum: [SHOP, MEDIA] } }
+      requestBody: { $ref: '#/components/requestBodies/linkRevoke' }
+      responses:
+        '200': { $ref: '#/components/responses/status' }
+        '400': { description: 标识无效 }
+components:
+  securitySchemes:
+    partnerToken: { type: http, scheme: bearer, description: 站点后端凭证。无效凭证返回 401，会员角色不符或不允许发起新业务时返回 403。 }
+  requestBodies:
+    browse:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/browse' }
+    submission:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/submission' }
+    adRequest:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/adRequest' }
+          example: { slotId: news-detail, topicId: backpack }
+    adEvent:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/adEvent' }
+    linkIssue:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [browseKey, mediaMemberId]
+            properties: { browseKey: { type: string }, mediaMemberId: { type: string } }
+    linkRedeem:
+      required: true
+      content:
+        application/json:
+          schema: { type: object, required: [code], properties: { code: { type: string } } }
+    linkRevoke:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            properties: { browseKey: { type: string }, visitorAlias: { type: string } }
+  responses:
+    status:
+      description: 状态
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              status: { type: string, enum: [ACCEPTED, CHARGED, UNBILLED, DUPLICATE, REVOKED] }
+    review:
+      description: 广告状态
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              campaignId: { type: string, format: uuid }
+              status: { type: string, enum: [PENDING, REJECTED, APPROVED, ACTIVE, PAUSED] }
+              rejectionReason: { type: string, nullable: true }
+  schemas:
+    browse:
+      type: object
+      required: [eventId, browseKey, productId, topicId, occurredAt]
+      properties:
+        eventId: { type: string }
+        browseKey: { type: string, description: 仅用于同一电商会员内的共览统计 }
+        productId: { type: string }
+        topicId: { type: string }
+        occurredAt: { type: string, format: date-time }
+    submission:
+      type: object
+      required: [submissionId, productId, topicId, title, creativeType, assetUrl, landingUrl, budgetCents, startsAt, endsAt]
+      properties:
+        submissionId: { type: string }
+        productId: { type: string }
+        topicId: { type: string }
+        title: { type: string }
+        creativeType: { type: string, enum: [IMAGE, VIDEO] }
+        assetUrl: { type: string, format: uri }
+        landingUrl: { type: string, format: uri }
+        budgetCents: { type: integer, minimum: 2 }
+        startsAt: { type: string, format: date-time }
+        endsAt: { type: string, format: date-time }
+    adRequest:
+      type: object
+      required: [slotId]
+      properties:
+        slotId: { type: string }
+        topicId: { type: string, description: 缺省时尝试默认主题广告 }
+        visitorAlias: { type: string, description: 仅在访客明确选择可选个性化时附上 }
+    ad:
+      type: object
+      properties:
+        deliveryId: { type: string, format: uuid }
+        campaignId: { type: string, format: uuid }
+        title: { type: string }
+        creativeType: { type: string, enum: [IMAGE, VIDEO] }
+        assetUrl: { type: string, format: uri }
+        landingUrl: { type: string, format: uri }
+    adEvent:
+      type: object
+      required: [deliveryId, eventType, occurredAt]
+      properties:
+        deliveryId: { type: string, format: uuid }
+        eventType: { type: string, enum: [IMPRESSION, CLICK] }
+        occurredAt: { type: string, format: date-time }

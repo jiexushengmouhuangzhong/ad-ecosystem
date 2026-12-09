@@ -1,0 +1,23 @@
+server:
+  port: ${APP_PORT:8202}
+  forward-headers-strategy: framework
+  servlet:
+    session:
+      cookie:
+        same-site: lax
+        secure: ${ADS_SECURE_COOKIES:false}
+      timeout: 8h
+  error:
+    include-message: always
+spring:
+  web:
+    resources:
+      add-mappings: false
+  datasource:
+    hikari:
+      maximum-pool-size: 8
+  flyway:
+    enabled: ${ADS_FLYWAY_ENABLED:true}
+  sql:
+    init:
+      schema-locations: classpath:db/migration/V1__schema.sql
