@@ -2,6 +2,7 @@ package cn.adlab.video;
 
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -14,13 +15,21 @@ class AdEventDao {
     this.jdbc = jdbc;
   }
 
-  void saveDelivery(String deliveryId, UUID viewerId) {
+  void saveDelivery(String deliveryId, UUID viewerId, String landingUrl) {
     jdbc.sql(
-            "INSERT INTO video_delivery (delivery_id,viewer_id) VALUES (:deliveryId,:viewerId) ON"
+            "INSERT INTO video_delivery (delivery_id,viewer_id,landing_url) VALUES (:deliveryId,:viewerId,:landingUrl) ON"
                 + " CONFLICT DO NOTHING")
         .param("deliveryId", deliveryId)
         .param("viewerId", viewerId)
+        .param("landingUrl", landingUrl)
         .update();
+  }
+
+  Optional<String> landing(String deliveryId, UUID viewerId) {
+    return jdbc.sql("""
+        SELECT landing_url FROM video_delivery WHERE delivery_id=:deliveryId AND viewer_id=:viewerId
+          AND issued_at>=now()-interval '30 minutes' AND landing_url IS NOT NULL
+        """).param("deliveryId", deliveryId).param("viewerId", viewerId).query(String.class).optional();
   }
 
   boolean ownedDelivery(String deliveryId, UUID viewerId) {

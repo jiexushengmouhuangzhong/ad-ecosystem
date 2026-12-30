@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,14 +23,17 @@ class PlatformService {
   private final MeasurementDao measurement;
   private final MemberDao members;
   private final VisitorDao visitors;
+  private final String shopOrigin;
   private final SecureRandom random = new SecureRandom();
 
   PlatformService(
-      CampaignDao campaigns, MeasurementDao measurement, MemberDao members, VisitorDao visitors) {
+      CampaignDao campaigns, MeasurementDao measurement, MemberDao members, VisitorDao visitors,
+      @Value("${ADS_SHOP_PUBLIC_ORIGIN:}") String shopOrigin) {
     this.campaigns = campaigns;
     this.measurement = measurement;
     this.members = members;
     this.visitors = visitors;
+    this.shopOrigin = shopOrigin.strip().replaceFirst("/+$", "");
   }
 
   Member authorize(String authorization, String kind, boolean requireEnabled) {
@@ -98,15 +102,32 @@ class PlatformService {
         text(request.visitorAlias(), 100)
             ? visitors.interest(member, PlatformSecurity.hash(request.visitorAlias())).orElse("")
             : "";
-    return campaigns
-        .select(context, interest, slot.creativeType(), Instant.now().minus(Duration.ofDays(7)))
+    return select(slot, context, interest)
         .map(
             ad -> {
               UUID delivery = UUID.randomUUID();
-              measurement.deliver(delivery, ad.id(), slot);
+              measurement.deliver(delivery, ad.id(), slot, tracksArrival(ad));
               return new Ad(
                   delivery, ad.id(), ad.title(), ad.creativeType(), ad.assetUrl(), ad.landingUrl());
             });
+  }
+
+  Optional<Candidate> preview(String slotId, String topicId) {
+    topic(topicId);
+    Slot slot = members.previewSlot(slotId)
+        .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+    return select(slot, topicId, "");
+  }
+
+  private Optional<Candidate> select(Slot slot, String context, String interest) {
+    if (!slot.enabled()) return Optional.empty();
+    return campaigns.select(context, interest, slot.creativeType(), Instant.now().minus(Duration.ofDays(7)));
+  }
+
+  private boolean tracksArrival(Candidate ad) {
+    URI landing = URI.create(ad.landingUrl());
+    return shopOrigin.equalsIgnoreCase(landing.getScheme() + "://" + landing.getRawAuthority())
+        && ("/products/" + ad.productId()).equals(landing.getPath());
   }
 
   @Transactional
@@ -121,6 +142,23 @@ class PlatformService {
         measurement
             .lockReceipt(event.deliveryId(), member)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+    return settle(event, receipt);
+  }
+
+  @Transactional
+  public ArrivalToken click(String member, UUID deliveryId) {
+    Receipt receipt = measurement.lockReceipt(deliveryId, member)
+        .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+    settle(new Event(deliveryId, "CLICK", Instant.now()), receipt);
+    return new ArrivalToken(receipt.arrivalEligible() ? measurement.issueArrival(deliveryId, UUID.randomUUID()) : null);
+  }
+
+  void arrive(String member, Arrival arrival) {
+    check(arrival != null && arrival.token() != null && text(arrival.productId(), 128), "到达事件无效");
+    measurement.recordArrival(member, arrival);
+  }
+
+  private String settle(Event event, Receipt receipt) {
     if (measurement.exists(event.deliveryId(), event.eventType())) return "DUPLICATE";
     Instant now = Instant.now();
     check(

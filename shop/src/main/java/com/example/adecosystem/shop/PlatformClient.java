@@ -36,6 +36,11 @@ class PlatformClient {
                 .body(event).retrieve().toBodilessEntity();
     }
 
+    void confirmArrival(String productId, UUID token) {
+        client.post().uri("/partner/v1/product-arrivals").contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("productId", productId, "token", token)).retrieve().toBodilessEntity();
+    }
+
     CampaignStatus submit(CampaignSubmission campaign) {
         return checked(client.post().uri("/partner/v1/campaigns").contentType(MediaType.APPLICATION_JSON)
                 .body(campaign).retrieve().body(CampaignStatus.class));

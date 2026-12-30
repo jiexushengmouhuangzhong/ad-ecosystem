@@ -78,6 +78,15 @@ class ShopController {
         return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(Map.of("status", "DOWN"));
     }
 
+    @PostMapping("/api/products/{productId}/ad-arrival")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void adArrival(@PathVariable String productId, @RequestBody Arrival input) {
+        if (input == null || input.token() == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        service.confirmArrival(productId, input.token());
+    }
+
+    record Arrival(UUID token) {}
+
     @GetMapping("/api/csrf")
     ResponseEntity<Map<String, String>> csrf(CsrfToken csrf) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())

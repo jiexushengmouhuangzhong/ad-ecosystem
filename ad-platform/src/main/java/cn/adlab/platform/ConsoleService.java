@@ -6,6 +6,7 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -31,6 +32,8 @@ class ConsoleService {
   record NewTopic(String id, String name) {}
 
   record NewSlot(String id, String name, String creativeType) {}
+
+  record Preview(UUID id, String title, String creativeType, String topicId, String reason, long together) {}
 
   record Interest(String memberId, String browseKey, String topicId) {}
 
@@ -147,6 +150,19 @@ class ConsoleService {
     return service.related(topic);
   }
 
+  List<Map<String, Object>> previewSlots() {
+    return members.previewSlots();
+  }
+
+  Optional<Preview> preview(String topic, String slot) {
+    return service.preview(slot, topic).map(ad -> new Preview(ad.id(), ad.title(), ad.creativeType(), ad.topicId(),
+        switch (ad.priority()) {
+          case 1 -> "RELATED";
+          case 2 -> "CONTEXT";
+          default -> "DEFAULT";
+        }, ad.together()));
+  }
+
   List<Map<String, Object>> interests() {
     return visitors.active();
   }
@@ -172,11 +188,12 @@ class ConsoleService {
   }
 
   Report report(
-      String username, LocalDate from, LocalDate to, UUID campaign, String media, String slot) {
+      String username, LocalDate from, LocalDate to, List<UUID> campaigns, String media, String slot) {
     var account = account(username);
     LocalDate end = to == null ? LocalDate.now(REPORT_ZONE) : to;
     LocalDate start = from == null ? end.minusDays(6) : from;
     check(!start.isAfter(end) && !start.isBefore(end.minusDays(30)), "请选择 1 到 31 天的对账范围");
+    check(campaigns.size() <= 100, "最多选择 100 条广告");
     check(
         (media.isEmpty() || identifier(media)) && (slot.isEmpty() || identifier(slot)),
         "媒体或广告位编号无效");
@@ -188,7 +205,7 @@ class ConsoleService {
             account.role().equals("ADVERTISER"),
             start.atStartOfDay(REPORT_ZONE).toOffsetDateTime(),
             end.plusDays(1).atStartOfDay(REPORT_ZONE).toOffsetDateTime(),
-            campaign == null ? "" : campaign.toString(),
+            campaigns,
             media,
             slot));
   }

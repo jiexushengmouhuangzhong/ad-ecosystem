@@ -3,6 +3,7 @@ package cn.adlab.platform;
 import static cn.adlab.platform.PartnerContracts.*;
 
 import java.util.UUID;
+import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -52,6 +53,20 @@ class PartnerController {
       @RequestHeader(value = "Authorization", required = false) String token,
       @RequestBody Event data) {
     return new Result(service.settle(service.authorize(token, "MEDIA", false).id(), data));
+  }
+
+  @PostMapping("/ad-clicks/{deliveryId}")
+  ResponseEntity<ArrivalToken> click(
+      @RequestHeader(value = "Authorization", required = false) String token, @PathVariable UUID deliveryId) {
+    return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+        .body(service.click(service.authorize(token, "MEDIA", false).id(), deliveryId));
+  }
+
+  @PostMapping("/product-arrivals")
+  ResponseEntity<Void> arrival(
+      @RequestHeader(value = "Authorization", required = false) String token, @RequestBody Arrival data) {
+    service.arrive(service.authorize(token, "SHOP", true).id(), data);
+    return ResponseEntity.noContent().build();
   }
 
   @PostMapping("/visitor-links")

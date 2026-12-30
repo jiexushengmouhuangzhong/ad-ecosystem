@@ -49,10 +49,21 @@ class FeedController {
     }
 
     @GetMapping("/api/videos/{id}/ad")
-    ResponseEntity<PlatformClient.Creative> ad(@PathVariable String id, HttpSession session) {
+    ResponseEntity<AdView> ad(@PathVariable String id, HttpSession session) {
         return feed.adAfter(id, viewer(session), (String) session.getAttribute(AD_ALIAS)).map(creative -> ResponseEntity.ok()
-                .cacheControl(CacheControl.noStore()).body(creative))
+                .cacheControl(CacheControl.noStore()).body(new AdView(creative.deliveryId(), creative.campaignId(),
+                    creative.title(), creative.creativeType(), creative.assetUrl(), creative.landingUrl(),
+                    "/api/ads/" + creative.deliveryId() + "/click")))
             .orElseGet(() -> ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build());
+    }
+
+    record AdView(String deliveryId, String campaignId, String title, String creativeType,
+                  String assetUrl, String landingUrl, String clickUrl) {}
+
+    @GetMapping("/api/ads/{deliveryId}/click")
+    ResponseEntity<Void> click(@PathVariable String deliveryId, HttpSession session) {
+        return ResponseEntity.status(HttpStatus.SEE_OTHER).cacheControl(CacheControl.noStore())
+            .header("Referrer-Policy", "no-referrer").location(feed.click(deliveryId, viewer(session))).build();
     }
 
     @PostMapping("/api/ad-events")

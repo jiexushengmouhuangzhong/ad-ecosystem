@@ -99,14 +99,15 @@ WITH viewed AS (
   WHERE e.topic_id<>:context AND e.occurred_at>=:cutoff AND e.occurred_at<=now()
   GROUP BY e.topic_id HAVING count(DISTINCT (e.member_id,e.browse_key))>=2
 )
-SELECT c.id,c.title,c.creative_type,c.asset_url,c.landing_url
+SELECT c.id,c.title,c.creative_type,c.asset_url,c.landing_url,c.product_id,c.topic_id,
+       CASE WHEN c.topic_id=:personal THEN 0 WHEN r.together IS NOT NULL THEN 1
+            WHEN c.topic_id=:context THEN 2 ELSE 3 END AS priority,
+       coalesce(r.together,0) AS together
 FROM campaign c JOIN member m ON c.member_id=m.id LEFT JOIN related r ON r.topic_id=c.topic_id
 WHERE m.enabled AND c.status='ACTIVE' AND c.creative_type=:type AND c.remaining_cents>=2
   AND c.starts_at<=now() AND c.ends_at>now()
   AND (c.topic_id=:personal OR r.together IS NOT NULL OR c.topic_id=:context OR c.topic_id='default')
-ORDER BY CASE WHEN c.topic_id=:personal THEN 0 WHEN r.together IS NOT NULL THEN 1
-              WHEN c.topic_id=:context THEN 2 ELSE 3 END,
-         r.together DESC NULLS LAST,c.id
+ORDER BY priority,r.together DESC NULLS LAST,c.id
 LIMIT 1
 """)
         .param("context", context)

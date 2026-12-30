@@ -29,11 +29,15 @@ class CheckFlywayDatabase {
         sql.execute("ALTER DEFAULT PRIVILEGES FOR ROLE " + migrate + " IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO " + app);
       }
     } else if (args[0].equals("check")) {
+      int version = Integer.parseInt(args[3]);
       try (var connection = DriverManager.getConnection(origin + db, app, password);
           var sql = connection.createStatement();
-          var result = sql.executeQuery("SELECT count(*) FROM flyway_schema_history WHERE success AND version='1'")) {
-        result.next();
-        if (result.getInt(1) != 1) throw new IllegalStateException("Flyway did not record V1");
+          var result = sql.executeQuery("SELECT version FROM flyway_schema_history WHERE success AND version IS NOT NULL ORDER BY installed_rank")) {
+        for (int expected = 1; expected <= version; expected++) {
+          if (!result.next() || !Integer.toString(expected).equals(result.getString(1))) {
+            throw new IllegalStateException("Flyway did not record V" + expected);
+          }
+        }
         try {
           sql.execute("CREATE TABLE permission_probe (id int)");
           throw new IllegalStateException("Run role can create tables");

@@ -103,6 +103,20 @@ class MemberDao {
         .optional();
   }
 
+  List<Map<String, Object>> previewSlots() {
+    return db.sql("""
+        SELECT s.id,s.name,s.creative_type,m.name AS media_name
+        FROM slot s JOIN member m ON m.id=s.member_id ORDER BY m.name,s.name,s.id
+        """).query().listOfRows();
+  }
+
+  Optional<Slot> previewSlot(String id) {
+    return db.sql("""
+        SELECT s.id,s.member_id,s.name,s.creative_type,s.enabled AND m.enabled AS enabled
+        FROM slot s JOIN member m ON m.id=s.member_id WHERE s.id=:id
+        """).param("id", id).query(Slot.class).optional();
+  }
+
   boolean setSlot(String id, String member, boolean enabled) {
     return db.sql("UPDATE slot SET enabled=:enabled WHERE id=:id AND member_id=:member")
             .param("id", id)

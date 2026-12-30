@@ -7,17 +7,17 @@ $db = 'check_' + [guid]::NewGuid().ToString('N').Substring(0,12)
 $env:ADLAB_FLYWAY_TEST_ADMIN = Get-Content -Raw -LiteralPath (Join-Path $runtime 'pg-bootstrap.txt')
 $env:ADLAB_FLYWAY_TEST_PASSWORD = [guid]::NewGuid().ToString('N')
 $sites = @(
-    @{ id='shop'; pg=55481; app=18121; jar='shop.jar' },
-    @{ id='ad-platform'; pg=55482; app=18122; jar='ad-platform.jar' },
-    @{ id='news'; pg=55483; app=18123; jar='ad-news.jar' },
-    @{ id='short-video'; pg=55484; app=18124; jar='short-video.jar' }
+    @{ id='shop'; pg=55481; app=18121; jar='shop.jar'; version=1 },
+    @{ id='ad-platform'; pg=55482; app=18122; jar='ad-platform.jar'; version=2 },
+    @{ id='news'; pg=55483; app=18123; jar='ad-news.jar'; version=1 },
+    @{ id='short-video'; pg=55484; app=18124; jar='short-video.jar'; version=2 }
 )
 $started = @()
 $attempted = @()
 $java = (Get-Command java.exe).Source
 
 function Db-Step($operation, $site) {
-    & $java -cp $driver (Join-Path $PSScriptRoot 'CheckFlywayDatabase.java') $operation $site.pg $db
+    & $java -cp $driver (Join-Path $PSScriptRoot 'CheckFlywayDatabase.java') $operation $site.pg $db $site.version
     if ($LASTEXITCODE -ne 0) { throw "Database check step $operation failed for $($site.id)" }
 }
 
@@ -49,7 +49,7 @@ try {
         }
         if (-not $ready) { throw "Flyway startup failed for $($site.id). Check its .runtime log." }
         Db-Step check $site
-        Write-Output "PASS $($site.id): Flyway V1, separate migration user, restricted application user"
+        Write-Output "PASS $($site.id): Flyway through V$($site.version), separate migration user, restricted application user"
     }
 } finally {
     foreach ($process in $started) {

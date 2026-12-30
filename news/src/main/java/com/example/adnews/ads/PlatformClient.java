@@ -5,6 +5,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -94,6 +95,19 @@ public class PlatformClient {
         } catch (RestClientException unavailable) {
             return new EventResult(true, "UNAVAILABLE");
         }
+    }
+
+    Optional<UUID> clickToken(String deliveryId) {
+        if (!enabled) return Optional.empty();
+        try {
+            return Optional.ofNullable(client.post().uri("/partner/v1/ad-clicks/{id}", deliveryId)
+                    .retrieve().body(ClickReply.class)).map(ClickReply::token);
+        } catch (RestClientException unavailable) {
+            return Optional.empty();
+        }
+    }
+
+    record ClickReply(UUID token) {
     }
 
     record EventRequest(String deliveryId, AdEventType eventType, Instant occurredAt) {

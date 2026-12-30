@@ -31,17 +31,26 @@ if ($Action -eq 'status') { Site-Status; return }
 
 function Stop-SiteProcess($pidPath, [string[]]$expectedPaths, [string]$argument = '') {
     if (-not (Test-Path -LiteralPath $pidPath)) { return }
-    $recorded = [int](Get-Content -Raw -LiteralPath $pidPath)
-    $process = Get-CimInstance Win32_Process -Filter "ProcessId=$recorded" -ErrorAction SilentlyContinue
-    if (-not ($process -and $process.CommandLine)) { return }
-    $line = $process.CommandLine.Replace('/','\')
-    foreach ($expected in $expectedPaths) {
-        if ($line.Contains($expected.Replace('/','\')) -and $line.Contains($argument.Replace('/','\'))) {
-            Stop-Process -Id $recorded
-            Wait-Process -Id $recorded -Timeout 10 -ErrorAction SilentlyContinue
-            return
-        }
+    $identity = @(Get-Content -LiteralPath $pidPath)
+    $process = Get-Process -Id ([int]$identity[0]) -ErrorAction SilentlyContinue
+    if (-not $process) { return }
+    if ($identity.Count -ge 2) {
+        if ($process.StartTime.ToUniversalTime().Ticks -ne [long]$identity[1]) { return }
+    } else {
+        $legacy = Get-CimInstance Win32_Process -Filter "ProcessId=$($process.Id)" -ErrorAction SilentlyContinue
+        if (-not ($legacy -and $legacy.CommandLine)) { return }
+        $line = $legacy.CommandLine.Replace('/','\')
+        $matchesPath = $expectedPaths | Where-Object { $line.Contains($_.Replace('/','\')) }
+        if (-not $matchesPath -or -not $line.Contains($argument.Replace('/','\'))) { return }
     }
+    Stop-Process -InputObject $process
+    Wait-Process -InputObject $process -Timeout 10 -ErrorAction SilentlyContinue
+}
+
+function Save-SiteProcess($pidPath, $process) {
+    $identity = @($process.Id)
+    if (-not $process.HasExited) { $identity += $process.StartTime.ToUniversalTime().Ticks }
+    Set-Content -LiteralPath $pidPath -Value $identity
 }
 
 if ($Action -in 'down','restart-apps') {
@@ -74,7 +83,7 @@ if ($Part -ne 'backend' -and $Action -ne 'credentials') {
         $front = Join-Path $project "$($site.id)/$($site.frontend)"
         if (-not (Test-Path -LiteralPath (Join-Path $front 'dist/index.html'))) { throw "Build $front first using npm ci and npm run build." }
         $p=Start-Process -FilePath $node -ArgumentList @('"'+$previewScript+'"', '"'+$front+'"', $site.port, $site.api) -WorkingDirectory $front -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $runtime "$($site.id)-frontend.out") -RedirectStandardError (Join-Path $runtime "$($site.id)-frontend.err")
-        Set-Content -LiteralPath (Join-Path $runtime "$($site.id)-frontend.pid") -Value $p.Id
+        Save-SiteProcess (Join-Path $runtime "$($site.id)-frontend.pid") $p
         $ready=$false
         for ($try=0; $try -lt 15; $try++) {
             try { if ((Invoke-WebRequest -UseBasicParsing -TimeoutSec 2 $url).Headers['X-Adlab-Frontend']) { $ready=$true; break } } catch {}
@@ -171,6 +180,8 @@ foreach ($site in $sites) {
     switch ($site.id) {
         'shop' { $environment.PARTNER_TOKEN=$config.shopToken; $environment.SHOP_MERCHANT_USERNAME='merchant'; $environment.SHOP_MERCHANT_PASSWORD=$config.uiPassword }
         'ad-platform' {
+            $environment.SPRING_SQL_INIT_SCHEMA_LOCATIONS='classpath:db/migration/V1__schema.sql,classpath:db/migration/V2__ad_arrival.sql'
+            $environment.ADS_SHOP_PUBLIC_ORIGIN='http://127.0.0.1:8101'
             $environment.ADS_SHOP_TOKEN=$config.shopToken; $environment.ADS_NEWS_TOKEN=$config.newsToken; $environment.ADS_VIDEO_TOKEN=$config.videoToken
             $environment.SERVER_SERVLET_SESSION_COOKIE_NAME='ADLAB_PLATFORM'
             $environment.ADS_ADMIN_USERNAME='admin'; $environment.ADS_ADVERTISER_USERNAME='advertiser'
@@ -180,12 +191,12 @@ foreach ($site in $sites) {
         'news' { $environment.PARTNER_TOKEN=$config.newsToken; $environment.NEWS_ADMIN_USERNAME='news-editor'; $environment.NEWS_ADMIN_PASSWORD=$config.uiPassword }
         'short-video' {
             $environment.PARTNER_TOKEN=$config.videoToken; $environment.VIDEO_PUBLISHER_USERNAME='video-editor'; $environment.VIDEO_PUBLISHER_PASSWORD=$config.uiPassword
-            $environment.SPRING_SQL_INIT_SCHEMA_LOCATIONS='classpath:db/migration/V1__create_video_site.sql'
+            $environment.SPRING_SQL_INIT_SCHEMA_LOCATIONS='classpath:db/migration/V1__create_video_site.sql,classpath:db/migration/V2__video_landing.sql'
         }
     }
     With-Environment $environment {
         $p=Start-Process -FilePath $java -ArgumentList @('-jar', ('"'+$runnable+'"')) -WorkingDirectory $project -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $runtime "$($site.id)-app.out") -RedirectStandardError (Join-Path $runtime "$($site.id)-app.err")
-        Set-Content -LiteralPath (Join-Path $runtime "$($site.id)-app.pid") -Value $p.Id
+        Save-SiteProcess (Join-Path $runtime "$($site.id)-app.pid") $p
     }
 }
 

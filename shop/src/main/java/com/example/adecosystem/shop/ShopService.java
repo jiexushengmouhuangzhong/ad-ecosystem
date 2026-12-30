@@ -54,6 +54,15 @@ class ShopService {
     return product(input.productId(), true);
   }
 
+  void confirmArrival(String productId, UUID token) {
+    product(productId, false);
+    try {
+      platform.confirmArrival(productId, token);
+    } catch (RestClientException unavailable) {
+      throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
+    }
+  }
+
   Product update(String id, ProductInput input) {
     if (!id.equals(input.productId())) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "商品编号须与当前商品一致");

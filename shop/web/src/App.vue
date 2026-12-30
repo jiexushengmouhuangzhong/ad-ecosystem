@@ -1,11 +1,17 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue';
+import { computed, nextTick, onMounted, ref } from 'vue';
 import { change, price, request } from './api.js';
 import Merchant from './Merchant.vue';
 
 const merchant = window.location.pathname === '/merchant';
 const pathProduct = window.location.pathname.match(/^\/products\/([^/]+)$/)?.[1];
 const productId = pathProduct || new URLSearchParams(window.location.search).get('product');
+const pageUrl = new URL(window.location.href);
+const arrivalToken = pageUrl.searchParams.get('adArrival') ?? window.history.state?.adArrival;
+if (pageUrl.searchParams.has('adArrival')) {
+  pageUrl.searchParams.delete('adArrival');
+  window.history.replaceState({ ...window.history.state, adArrival: arrivalToken }, '', pageUrl);
+}
 const collection = ref('全部商品');
 const products = ref([]);
 const product = ref(null);
@@ -29,7 +35,28 @@ onMounted(async () => {
   } finally {
     loading.value = false;
   }
+  if (product.value && pathProduct && arrivalToken) {
+    await nextTick();
+    void confirmArrival();
+  }
 });
+
+async function confirmArrival() {
+  for (const delay of [0, 750, 2500]) {
+    if (delay) await new Promise(resolve => setTimeout(resolve, delay));
+    try {
+      await change(`/api/products/${encodeURIComponent(product.value.productId)}/ad-arrival`, {
+        data: { token: arrivalToken },
+      });
+    } catch (problem) {
+      if (!problem.status || problem.status >= 500) continue;
+    }
+    const state = { ...window.history.state };
+    delete state.adArrival;
+    window.history.replaceState(state, '');
+    return;
+  }
+}
 
 async function changeLink(revoke) {
   linkBusy.value = true;

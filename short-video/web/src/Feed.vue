@@ -131,6 +131,7 @@ function checkImpression(item, player) {
 }
 
 function clickAd(item) {
+  if (item.clickUrl) return
   void write('/api/ad-events', 'POST', { deliveryId: item.deliveryId, eventType: 'CLICK' }).catch(() => {})
 }
 
@@ -187,7 +188,7 @@ onBeforeUnmount(() => {
               <p>{{ item.description }}</p>
               <div class="creator"><span aria-hidden="true">{{ item.creator?.charAt(0) }}</span>{{ item.creator }}</div>
             </template>
-            <a v-else class="product" :href="item.landingUrl" target="_blank" rel="noopener noreferrer" @click="clickAd(item)">查看商品</a>
+            <a v-else class="product" :href="item.clickUrl || item.landingUrl" target="_blank" rel="noopener noreferrer" @click="clickAd(item)">查看商品</a>
           </div>
         </section>
       </div>

@@ -49,6 +49,38 @@ paths:
         '200': { $ref: '#/components/responses/status' }
         '400': { description: 事件无效或超过回执时限 }
         '404': { description: 回执不存在或不属于该媒体 }
+  /ad-clicks/{deliveryId}:
+    post:
+      summary: 记录媒体点击并为电商商品页签发到达凭证
+      parameters:
+        - { name: deliveryId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: 同一点击返回同一有效凭证。目标地址在电商配置范围外时，凭证为空。
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  token: { type: string, format: uuid, nullable: true }
+        '400': { description: 回执或事件时间无效 }
+        '404': { description: 回执不存在或不属于该媒体 }
+  /product-arrivals:
+    post:
+      summary: 电商确认商品详情已打开
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [productId, token]
+              properties:
+                productId: { type: string }
+                token: { type: string, format: uuid }
+      responses:
+        '204': { description: 有效凭证仅计一次。失效、重复或与商品及电商会员不符的凭证直接忽略。 }
+        '400': { description: 请求字段无效 }
   /visitor-links:
     post:
       summary: 电商签发可选的一次性授权码

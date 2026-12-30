@@ -9,8 +9,10 @@ import java.util.Map;
 import java.util.UUID;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 @RequestMapping("/api")
@@ -91,6 +93,16 @@ class ConsoleController {
     return service.related(topic);
   }
 
+  @GetMapping("/admin/preview-slots")
+  List<Map<String, Object>> previewSlots() {
+    return service.previewSlots();
+  }
+
+  @GetMapping("/admin/ad-preview")
+  ResponseEntity<Preview> preview(@RequestParam String topic, @RequestParam String slot) {
+    return service.preview(topic, slot).map(ResponseEntity::ok).orElseGet(() -> ResponseEntity.noContent().build());
+  }
+
   @GetMapping("/admin/interests")
   List<Map<String, Object>> interests() {
     return service.interests();
@@ -122,9 +134,14 @@ class ConsoleController {
       @RequestParam(required = false) LocalDate from,
       @RequestParam(required = false) LocalDate to,
       @RequestParam(required = false) UUID campaignId,
+      @RequestParam(required = false) List<UUID> campaignIds,
       @RequestParam(defaultValue = "") String mediaId,
       @RequestParam(defaultValue = "") String slotId) {
-    return service.report(actor.getName(), from, to, campaignId, mediaId, slotId);
+    if (campaignIds != null && campaignId != null) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请使用一种广告筛选方式");
+    }
+    List<UUID> selection = campaignIds != null ? campaignIds : campaignId == null ? List.of() : List.of(campaignId);
+    return service.report(actor.getName(), from, to, selection, mediaId, slotId);
   }
 
   @GetMapping({"/advertiser/report-filters", "/publisher/report-filters"})

@@ -50,7 +50,10 @@ async function main() {
     await page.getByRole('heading', { name: '广告投放' }).waitFor();
     await page.getByRole('button', { name: '主题共览' }).click();
     await page.getByRole('cell', { name: '户外水壶' }).waitFor();
-    results.push('广告平台真实表单登录与主题统计可用');
+    await page.getByLabel('广告位').selectOption('news-detail');
+    await page.getByRole('button', { name: '预览投放' }).click();
+    await page.getByText(/个浏览会话都看过/).waitFor();
+    results.push('广告平台真实表单登录、主题统计和推荐原因预览可用');
     await page.screenshot({ path: path.join(runtime, 'browser-platform.png') });
 
     await page.getByRole('button', { name: '退出登录' }).click();
@@ -59,13 +62,36 @@ async function main() {
     await page.getByRole('button', { name: '登录', exact: true }).click();
     await page.getByRole('button', { name: '结算明细' }).click();
     await page.getByRole('columnheader', { name: '未计费' }).waitFor();
+    await page.getByRole('heading', { name: '媒体对比' }).waitFor();
+    await page.getByText('全部广告', { exact: true }).click();
+    await page.getByRole('checkbox', { name: '【演示】水壶图片广告' }).check();
+    await page.getByRole('checkbox', { name: '【演示】水壶视频广告' }).check();
+    await page.getByText('已选 2 条广告', { exact: true }).click();
     await page.getByRole('combobox', { name: '媒体', exact: true }).selectOption('news');
     const [updateReport] = await Promise.all([
-      page.waitForResponse(response => response.url().includes('/api/advertiser/report?') && response.url().includes('mediaId=news')),
+      page.waitForResponse(response => response.url().includes('/api/advertiser/report?') && response.url().includes('mediaId=news') && response.url().includes('campaignIds=')),
       page.getByRole('button', { name: '筛选', exact: true }).click(),
     ]);
     assert.equal(updateReport.status(), 200);
-    results.push('广告主可从浏览器打开结算明细并按媒体查询');
+    const filtered = await updateReport.json();
+    assert.ok(filtered.rows.length && filtered.rows.every(row=>row.media_id==='news' && row.title==='【演示】水壶图片广告'));
+    results.push('广告主可以同时筛选图片和视频广告，并从媒体对比核对账单');
+
+    const digital = await browser.newContext();
+    try {
+      const digitalPage = await digital.newPage();
+      await digitalPage.goto(ads);
+      await digitalPage.getByLabel('账号').fill('demo-digital');
+      await digitalPage.getByLabel('密码').fill(config.uiPassword);
+      await digitalPage.getByRole('button', { name: '登录', exact: true }).click();
+      await digitalPage.getByText('【演示】耳机图片广告', { exact: true }).waitFor();
+      await digitalPage.getByRole('button', { name: '结算明细' }).click();
+      await digitalPage.getByRole('heading', { name: '媒体对比' }).waitFor();
+      assert.equal(await digitalPage.getByText('【演示】水壶图片广告', { exact: true }).count(),0);
+      results.push('数码广告主可以登录并查看独立账单');
+    } finally {
+      await digital.close();
+    }
 
     const newsExposure = page.waitForResponse(r => r.url().includes('/api/ads/') && r.url().endsWith('/impression'));
     await page.goto(news + '/#/article/backpack-guide');
@@ -75,6 +101,22 @@ async function main() {
     assert.equal((await newsExposure).status(),202);
     results.push('新闻广告进入可视区域后由浏览器自动报曝光');
     await page.screenshot({ path: path.join(runtime, 'browser-news.png') });
+
+    async function verifyArrival(link, source) {
+      const response = context.waitForEvent('response', { predicate: r => r.url().endsWith('/api/products/water-bottle/ad-arrival') });
+      const jump = context.waitForEvent('response', { predicate: r => r.url().startsWith(source+'/api/ads/') && r.url().endsWith('/click') });
+      const popup = context.waitForEvent('page');
+      await link.click();
+      const destination = await popup;
+      await destination.getByRole('heading', { name: '户外保温水壶' }).waitFor();
+      await destination.waitForURL(shop + '/products/water-bottle');
+      assert.equal((await jump).status(),303);
+      assert.equal((await response).status(),204);
+      await destination.close();
+    }
+
+    await verifyArrival(page.locator('a[href^="/api/ads/"]').filter({ has: page.locator('img[src*="/media/water-bottle.webp"]') }).first(),news);
+    results.push('新闻广告在浏览器打开正确商品页并确认到达');
 
     await page.goto(video);
     await page.getByRole('heading', { name: '短片发现' }).waitFor();
@@ -95,13 +137,8 @@ async function main() {
     results.push('第 3 条视频后的视频广告确实播放，进入可视区才报曝光');
     await page.screenshot({ path: path.join(runtime, 'browser-video.png') });
 
-    const click = page.waitForResponse(r => r.url().endsWith('/api/ad-events') && r.request().postDataJSON()?.eventType === 'CLICK');
-    const popup = context.waitForEvent('page');
-    await page.getByRole('link', { name: '查看商品' }).click();
-    const destination = await popup;
-    await destination.waitForURL(shop + '/products/water-bottle');
-    assert.equal((await click).status(),202);
-    results.push('视频广告的商品链接完成点击上报并打开电商落地页');
+    await verifyArrival(page.getByRole('link', { name: '查看商品' }),video);
+    results.push('短视频广告在浏览器打开正确商品页并确认到达');
     assert.deepEqual(errors,[]);
     await writeFile(path.join(runtime, 'browser-verification.json'), JSON.stringify({ results, pageErrors: errors },null,2)+'\n');
     for (const result of results) console.log('PASS ' + result);

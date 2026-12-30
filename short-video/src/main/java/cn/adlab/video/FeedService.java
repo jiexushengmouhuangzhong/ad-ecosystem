@@ -18,6 +18,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.util.UriComponentsBuilder;
 
 @Service
 class FeedService {
@@ -64,8 +65,23 @@ class FeedService {
                 || !safeAsset(creative.assetUrl()) || !safeAbsolute(creative.landingUrl())) {
             return Optional.empty();
         }
-        events.saveDelivery(creative.deliveryId(), viewerId);
+        events.saveDelivery(creative.deliveryId(), viewerId, creative.landingUrl());
         return Optional.of(creative);
+    }
+
+    URI click(String deliveryId, UUID viewerId) {
+        URI landing = events.landing(deliveryId, viewerId).map(URI::create)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Unknown delivery"));
+        events.enqueue(deliveryId, "CLICK");
+        try {
+            UUID token = platform.clickToken(deliveryId);
+            if (token != null) {
+                return UriComponentsBuilder.fromUri(landing).replaceQueryParam("adArrival", token).build(true).toUri();
+            }
+        } catch (RestClientException unavailable) {
+            log.debug("Partner click could not be confirmed, using the queued event");
+        }
+        return landing;
     }
 
     void record(String deliveryId, String type, UUID viewerId) {

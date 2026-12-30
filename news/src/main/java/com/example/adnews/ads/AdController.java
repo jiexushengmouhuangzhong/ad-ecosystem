@@ -55,9 +55,11 @@ public class AdController {
   @GetMapping("/api/ads/{deliveryId}/click")
   ResponseEntity<Void> click(@PathVariable String deliveryId, HttpServletRequest request) {
     requireReceipt(request, deliveryId);
+    var landing = ads.record(deliveryId, AdEventType.CLICK);
     return ResponseEntity.status(HttpStatus.SEE_OTHER)
         .cacheControl(CacheControl.noStore())
-        .location(ads.record(deliveryId, AdEventType.CLICK))
+        .header("Referrer-Policy", "no-referrer")
+        .location(ads.clickDestination(deliveryId, landing))
         .build();
   }
 

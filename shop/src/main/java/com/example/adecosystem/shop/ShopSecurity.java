@@ -42,7 +42,7 @@ class ShopSecurity {
                 .authorizeHttpRequests(access -> access
                         .requestMatchers(HttpMethod.GET, "/api/products/**", "/api/csrf", "/api/health", "/health",
                                 "/actuator/health", "/error").permitAll()
-                        .requestMatchers(HttpMethod.POST, "/api/ad-personalization/code",
+                        .requestMatchers(HttpMethod.POST, "/api/products/*/ad-arrival", "/api/ad-personalization/code",
                                 "/api/ad-personalization/revoke").permitAll()
                         .requestMatchers("/api/merchant/**").hasRole("MERCHANT")
                         .anyRequest().denyAll())

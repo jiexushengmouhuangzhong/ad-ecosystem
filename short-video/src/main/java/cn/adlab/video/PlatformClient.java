@@ -3,6 +3,7 @@ package cn.adlab.video;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import java.net.http.HttpClient;
 import java.time.Duration;
+import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
@@ -50,12 +51,20 @@ class PlatformClient {
         return response == null ? null : response.status();
     }
 
+    UUID clickToken(String deliveryId) {
+        if (!enabled) return null;
+        ClickReply response = client.post().uri("/partner/v1/ad-clicks/{id}", deliveryId)
+                .retrieve().body(ClickReply.class);
+        return response == null ? null : response.token();
+    }
+
     record Creative(String deliveryId, String campaignId, String title, String creativeType,
                     String assetUrl, String landingUrl) {}
     @JsonInclude(JsonInclude.Include.NON_NULL)
     record Request(String slotId, String topicId, String visitorAlias) {}
     record Callback(String deliveryId, String eventType, String occurredAt) {}
     record Reply(String status) {}
+    record ClickReply(UUID token) {}
     record LinkCode(String code) {}
     record Linked(String visitorAlias) {}
 }

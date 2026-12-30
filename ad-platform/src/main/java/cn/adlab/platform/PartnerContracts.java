@@ -40,10 +40,16 @@ final class PartnerContracts {
   record Slot(String id, String memberId, String name, String creativeType, boolean enabled) {}
 
   record Candidate(
-      UUID id, String title, String creativeType, String assetUrl, String landingUrl) {}
+      UUID id, String title, String creativeType, String assetUrl, String landingUrl,
+      String productId, String topicId, int priority, long together) {}
 
   record Receipt(
-      UUID campaignId, String memberId, Instant createdAt, int impressionCents, int clickCents) {}
+      UUID campaignId, String memberId, Instant createdAt, int impressionCents, int clickCents,
+      boolean arrivalEligible) {}
+
+  record ArrivalToken(UUID token) {}
+
+  record Arrival(UUID token, String productId) {}
 
   record LinkIssue(String browseKey, String mediaMemberId) {}
 

@@ -12,6 +12,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.util.UriComponentsBuilder;
 
 @Service
 public class NewsAdService {
@@ -41,6 +42,11 @@ public class NewsAdService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "该广告投放记录不存在。"));
         deliveries.enqueue(deliveryId, type);
         return landing;
+    }
+
+    URI clickDestination(String deliveryId, URI landing) {
+        return platform.clickToken(deliveryId).map(token -> UriComponentsBuilder.fromUri(landing)
+                .replaceQueryParam("adArrival", token).build(true).toUri()).orElse(landing);
     }
 
     @Scheduled(fixedDelay = 750)

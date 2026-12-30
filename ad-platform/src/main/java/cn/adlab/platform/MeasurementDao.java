@@ -53,23 +53,24 @@ ORDER BY together DESC,e.topic_id
         .listOfRows();
   }
 
-  void deliver(UUID id, UUID campaign, Slot slot) {
+  void deliver(UUID id, UUID campaign, Slot slot, boolean arrivalEligible) {
     db.sql(
             """
-            INSERT INTO delivery(id,campaign_id,slot_id,member_id,impression_cents,click_cents)
-            VALUES(:id,:campaign,:slot,:member,2,30)
+            INSERT INTO delivery(id,campaign_id,slot_id,member_id,impression_cents,click_cents,arrival_eligible)
+            VALUES(:id,:campaign,:slot,:member,2,30,:arrivalEligible)
             """)
         .param("id", id)
         .param("campaign", campaign)
         .param("slot", slot.id())
         .param("member", slot.memberId())
+        .param("arrivalEligible", arrivalEligible)
         .update();
   }
 
   Optional<Receipt> lockReceipt(UUID id, String member) {
     return db.sql(
             """
-            SELECT campaign_id,member_id,created_at,impression_cents,click_cents FROM delivery
+            SELECT campaign_id,member_id,created_at,impression_cents,click_cents,arrival_eligible FROM delivery
             WHERE id=:id AND member_id=:member FOR UPDATE
             """)
         .param("id", id)
@@ -81,7 +82,8 @@ ORDER BY together DESC,e.topic_id
                     r.getString("member_id"),
                     r.getTimestamp("created_at").toInstant(),
                     r.getInt("impression_cents"),
-                    r.getInt("click_cents")))
+                    r.getInt("click_cents"),
+                    r.getBoolean("arrival_eligible")))
         .optional();
   }
 
@@ -105,6 +107,27 @@ ORDER BY together DESC,e.topic_id
         .update();
   }
 
+  UUID issueArrival(UUID deliveryId, UUID token) {
+    db.sql("""
+        INSERT INTO ad_click_arrival(delivery_id,token,expires_at)
+        SELECT delivery_id,:token,occurred_at+interval '30 minutes' FROM ad_event
+        WHERE delivery_id=:id AND event_type='CLICK' AND occurred_at+interval '30 minutes'>now()
+        ON CONFLICT (delivery_id) DO NOTHING
+        """).param("id", deliveryId).param("token", token).update();
+    return db.sql("SELECT token FROM ad_click_arrival WHERE delivery_id=:id AND expires_at>now()")
+        .param("id", deliveryId).query(UUID.class).optional().orElse(null);
+  }
+
+  void recordArrival(String member, Arrival arrival) {
+    db.sql("""
+        UPDATE ad_click_arrival a SET arrived_at=now()
+        FROM delivery d JOIN campaign c ON c.id=d.campaign_id
+        WHERE a.delivery_id=d.id AND a.token=:token AND a.expires_at>now() AND a.arrived_at IS NULL
+          AND c.member_id=:member AND c.product_id=:product
+        """).param("token", arrival.token()).param("member", member)
+        .param("product", arrival.productId()).update();
+  }
+
   List<Map<String, Object>> revenue(String member) {
     return db.sql(
             """
@@ -123,7 +146,7 @@ WHERE s.member_id=:member GROUP BY s.id ORDER BY s.id
       boolean advertiser,
       OffsetDateTime from,
       OffsetDateTime to,
-      String campaign,
+      List<UUID> campaigns,
       String media,
       String slot) {
     return db.sql(
@@ -134,13 +157,15 @@ WHERE s.member_id=:member GROUP BY s.id ORDER BY s.id
                    count(*) FILTER (WHERE e.event_type='IMPRESSION') AS impressions,
                    count(*) FILTER (WHERE e.event_type='CLICK') AS clicks,
                    count(*) FILTER (WHERE e.charged_cents=0) AS unbilled,
-                   sum(e.charged_cents) AS amount_cents
+                   sum(e.charged_cents) AS amount_cents,
+                   CASE WHEN bool_or(d.arrival_eligible) THEN count(a.arrived_at) END AS arrivals
             FROM ad_event e JOIN delivery d ON d.id=e.delivery_id
             JOIN campaign c ON c.id=d.campaign_id JOIN member m ON m.id=d.member_id
             JOIN slot s ON s.id=d.slot_id
+            LEFT JOIN ad_click_arrival a ON a.delivery_id=d.id AND e.event_type='CLICK'
             WHERE e.occurred_at >= :from AND e.occurred_at < :to
               AND (CASE WHEN :advertiser THEN c.member_id=:member ELSE d.member_id=:member END)
-              AND (:campaign='' OR c.id=CAST(NULLIF(:campaign,'') AS uuid))
+              AND (:allCampaigns OR c.id IN (:campaigns))
               AND (:media='' OR d.member_id=:media) AND (:slot='' OR d.slot_id=:slot)
             GROUP BY day,c.id,c.title,d.member_id,m.name,d.slot_id,s.name
             ORDER BY day DESC,m.name,s.name,c.title,c.id
@@ -149,7 +174,8 @@ WHERE s.member_id=:member GROUP BY s.id ORDER BY s.id
         .param("to", to)
         .param("member", member)
         .param("advertiser", advertiser)
-        .param("campaign", campaign)
+        .param("allCampaigns", campaigns.isEmpty())
+        .param("campaigns", campaigns.isEmpty() ? List.of(new UUID(0, 0)) : campaigns)
         .param("media", media)
         .param("slot", slot)
         .query()

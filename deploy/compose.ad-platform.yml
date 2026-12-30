@@ -23,6 +23,7 @@ services:
       SPRING_FLYWAY_USER: site_migrate
       SPRING_FLYWAY_PASSWORD: ${ADS_DB_MIGRATE:?}
       ADS_SECURE_COOKIES: "true"
+      ADS_SHOP_PUBLIC_ORIGIN: "https://${SHOP_HOST:?}"
       ADS_SHOP_TOKEN: "${ADS_SHOP_TOKEN:?}"
       ADS_NEWS_TOKEN: "${ADS_NEWS_TOKEN:?}"
       ADS_VIDEO_TOKEN: "${ADS_VIDEO_TOKEN:?}"
