@@ -15,6 +15,19 @@
 
 本机测试和待上线项目见 [验收结果](验收结果.md)。
 
+## 公网验收
+
+当前线上部署版本为 **v1.3.1**。四站已迁移至阿里云，继续使用 v1.3.0 的应用镜像。四个站点可通过以下网址独立访问。
+
+| 站点 | 源码目录 | 公网入口 |
+| --- | --- | --- |
+| 电商 | [`shop/`](shop/) | [山径装备商店](https://shop.ad-ecosystem-2026.casacam.net/) |
+| 广告平台 | [`ad-platform/`](ad-platform/) | [衡点广告投放平台](https://ads.ad-ecosystem-2026.casacam.net/) |
+| 新闻 | [`news/`](news/) | [远山简报](https://news.ad-ecosystem-2026.casacam.net/) |
+| 短视频 | [`short-video/`](short-video/) | [青岚短片](https://video.ad-ecosystem-2026.casacam.net/) |
+
+[`contracts/`](contracts/) 维护跨站接口约定，[`deploy/`](deploy/) 存放 Caddy 与 Docker Compose 部署配置，[`scripts/`](scripts/) 提供本机运行和验收脚本。
+
 ## 本机运行
 
 已有构建时，双击 `启动本机四站.cmd` 可以启动本机服务并打开广告平台。若仍在运行旧版一体进程，首次切换时运行 `./ad-ecosystem/scripts/local.ps1 -Action restart-apps`。
